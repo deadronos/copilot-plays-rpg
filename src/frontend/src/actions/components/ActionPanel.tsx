@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { BenchmarkScenario } from '../../../types/Actions'
+import type { BenchmarkScenario } from '../../types/Actions'
 import { ActionButtons } from './ActionButtons'
 import { ActionLog } from './ActionLog'
 import { BenchmarkScenarios } from './BenchmarkScenarios'

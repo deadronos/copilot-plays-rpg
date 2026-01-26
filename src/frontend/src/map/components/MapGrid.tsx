@@ -1,4 +1,4 @@
-import { resolveCellClass } from '../../../utils/mapHelpers'
+import { resolveCellClass } from '../../utils/mapHelpers'
 
 type MapGridProps = {
     mapViewport: string[]

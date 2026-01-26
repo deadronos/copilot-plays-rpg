@@ -1,4 +1,4 @@
-import type { BenchmarkScenario } from '../../../types/Actions'
+import type { BenchmarkScenario } from '../../types/Actions'
 
 type BenchmarkScenariosProps = {
     scenarios: BenchmarkScenario[]

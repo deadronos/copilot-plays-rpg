@@ -1,4 +1,4 @@
-import type { Entity } from '../../../types/GameState'
+import type { Entity } from '../../types/GameState'
 
 type EntityCardProps = {
     entity: Entity
