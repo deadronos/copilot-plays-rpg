@@ -94,7 +94,14 @@ const benchmarkScenarios = [
     },
 ]
 
-const rollDie = (sides: number) => Math.floor(Math.random() * sides) + 1
+// Simple deterministic PRNG step based on seed (linear congruential step)
+const seededRoll = (sides: number, seed: number) => {
+    const a = 48271
+    const m = 0x7fffffff
+    const next = (seed * a) % m
+    const value = (next % sides) + 1
+    return { value, next }
+}
 
 const resolveCellClass = (cell: string) => {
     switch (cell) {
@@ -119,6 +126,45 @@ const resolveCellClass = (cell: string) => {
     }
 }
 
+// Helpers for player movement and simple interactions
+const findPlayerPosition = (mapViewport: string[]) => {
+    for (let r = 0; r < mapViewport.length; r++) {
+        const c = mapViewport[r].indexOf('P')
+        if (c !== -1) return { row: r, col: c }
+    }
+    return null
+}
+
+const dirToDelta = (dir: string) => {
+    switch (dir) {
+        case 'n':
+            return { dr: -1, dc: 0 }
+        case 's':
+            return { dr: 1, dc: 0 }
+        case 'e':
+            return { dr: 0, dc: 1 }
+        case 'w':
+            return { dr: 0, dc: -1 }
+        default:
+            return { dr: 0, dc: 0 }
+    }
+}
+
+const charToLocation = (cell: string) => {
+    switch (cell) {
+        case 'S':
+            return 'Sector S'
+        case 'H':
+            return 'Sector H'
+        case 'E':
+            return 'Sector E'
+        case 'C':
+            return 'Sector C'
+        default:
+            return 'Corridor'
+    }
+}
+
 function App() {
     const [gameState, setGameState] = useState<GameState>(initialState)
     const [actionLog, setActionLog] = useState<string[]>([
@@ -131,10 +177,15 @@ function App() {
     )
 
     const handleRandomAction = () => {
-        const actionIndex = rollDie(gameState.availableActions.length) - 1
+        // Use deterministic seeded rolls
+        const { value: actionIndexRoll, next: seedAfterAction } = seededRoll(
+            gameState.availableActions.length,
+            gameState.rngSeed,
+        )
+        const actionIndex = actionIndexRoll - 1
         const rolledAction = gameState.availableActions[actionIndex]
-        const outcomeRoll = rollDie(20)
-        const newSeed = gameState.rngSeed + outcomeRoll + actionIndex
+        const { value: outcomeRoll, next: nextSeed } = seededRoll(20, seedAfterAction)
+        const newSeed = nextSeed
         const nextLog = [
             `Rolled d20: ${outcomeRoll}. Action token: ${rolledAction}.`,
             'Outcome: mock resolution recorded (frontend-only).',
@@ -142,6 +193,58 @@ function App() {
 
         setGameState((prev) => ({ ...prev, rngSeed: newSeed }))
         setActionLog((prev) => [...nextLog, ...prev].slice(0, 6))
+    }
+
+    const handleAction = (token: string) => {
+        // Movement tokens: move_n, move_s, move_e, move_w
+        if (token.startsWith('move_')) {
+            const dir = token.split('_')[1]
+            setGameState((prev) => {
+                const pos = findPlayerPosition(prev.mapViewport)
+                if (!pos) return prev
+                const { dr, dc } = dirToDelta(dir)
+                const nr = pos.row + dr
+                const nc = pos.col + dc
+                // Bounds check
+                if (nr < 0 || nr >= prev.mapViewport.length) return prev
+                if (nc < 0 || nc >= prev.mapViewport[0].length) return prev
+                const targetCell = prev.mapViewport[nr][nc]
+                if (targetCell === '#') {
+                    setActionLog((al) => [`Blocked by wall at ${nr},${nc}.`, ...al].slice(0, 6))
+                    return prev
+                }
+                // Build new map
+                const newMap = [...prev.mapViewport]
+                // Replace characters in the strings
+                const replaceChar = (s: string, idx: number, ch: string) => s.substring(0, idx) + ch + s.substring(idx + 1)
+                const rowOld = replaceChar(newMap[pos.row], pos.col, '.')
+                newMap[pos.row] = rowOld
+                const rowNew = replaceChar(newMap[nr], nc, 'P')
+                newMap[nr] = rowNew
+
+                // Update entities (assume 'copilot' is the player)
+                const newEntities = prev.entities.map((e) =>
+                    e.id === 'copilot' ? { ...e, location: charToLocation(targetCell) } : e,
+                )
+
+                setActionLog((al) => [`Moved ${dir.toUpperCase()} to ${charToLocation(targetCell)}.`, ...al].slice(0, 6))
+                return { ...prev, mapViewport: newMap, entities: newEntities }
+            })
+            return
+        }
+
+        if (token === 'wait') {
+            setActionLog((al) => ['You wait. Time passes...', ...al].slice(0, 6))
+            return
+        }
+
+        if (token.startsWith('talk:')) {
+            const who = token.split(':')[1]
+            setActionLog((al) => [`You talk to ${who}.`, ...al].slice(0, 6))
+            return
+        }
+
+        setActionLog((al) => [`Action ${token} not implemented yet.`, ...al].slice(0, 6))
     }
 
     const handleReset = () => {
@@ -251,6 +354,13 @@ function App() {
                         <button type="button" className="ghost" onClick={handleReset}>
                             Reset seed
                         </button>
+                        <div className="token-list">
+                            {gameState.availableActions.map((token) => (
+                                <button key={token} type="button" onClick={() => handleAction(token)}>
+                                    {token}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                     <div className="action-log">
                         {actionLog.map((entry, index) => (
