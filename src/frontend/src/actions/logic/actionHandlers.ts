@@ -3,6 +3,20 @@ import type { Direction } from '../../types/Actions'
 import { seededRoll } from '../../utils/rng'
 import { findPlayerPosition, dirToDelta, charToLocation, replaceChar } from '../../utils/mapHelpers'
 
+const ensureQuestFlag = (flags: string[], flag: string) =>
+    flags.includes(flag) ? flags : [...flags, flag]
+
+const useDefinitions: Record<
+    string,
+    { inventoryName: string; flag: string; successMessage: string }
+> = {
+    grapple_spool: {
+        inventoryName: 'Grapple Spool',
+        flag: 'Grapple spool deployed',
+        successMessage: 'You fire the Grapple Spool and secure a tether across the shaft.',
+    },
+}
+
 export const handleRandomAction = (
     gameState: GameState,
     setGameState: (updater: (prev: GameState) => GameState) => void,
@@ -73,6 +87,97 @@ export const handleAction = (
     if (token.startsWith('talk:')) {
         const who = token.split(':')[1]
         addLogEntry(`You talk to ${who}.`)
+        return
+    }
+
+    if (token === 'interact') {
+        let locationDesc = 'this area'
+        setGameState((prev) => {
+            const pos = findPlayerPosition(prev.mapViewport)
+            if (!pos) return prev
+            locationDesc = charToLocation(prev.mapViewport[pos.row][pos.col])
+            const newFlags = ensureQuestFlag(
+                prev.questFlags,
+                `Documented glyphs in ${locationDesc}`
+            )
+            if (newFlags.length === prev.questFlags.length) return prev
+            return { ...prev, questFlags: newFlags }
+        })
+        addLogEntry(`You interact with the surroundings in ${locationDesc}.`)
+        return
+    }
+
+    if (token === 'hack') {
+        const coreFlag = 'Core systems rerouted'
+        let changedEntities = false
+        setGameState((prev) => {
+            const newEntities = prev.entities.map((entity) => {
+                if (entity.id === 'core-01') {
+                    changedEntities = true
+                    return {
+                        ...entity,
+                        status: 'Awakened',
+                        hp: Math.min(entity.hp + 3, 10),
+                    }
+                }
+                return entity
+            })
+            const newFlags = ensureQuestFlag(prev.questFlags, coreFlag)
+            if (newFlags.length === prev.questFlags.length && !changedEntities) return prev
+            return { ...prev, entities: newEntities, questFlags: newFlags }
+        })
+        addLogEntry('You reroute the AI core and gain a momentary advantage.')
+        return
+    }
+
+    if (token.startsWith('craft:')) {
+        const recipe = token.split(':')[1]
+        if (recipe === 'shock_patch') {
+            let crafted = false
+            setGameState((prev) => {
+                if (!prev.inventory.includes('Shock Patch')) return prev
+                crafted = true
+                const inventoryWithoutPatch = prev.inventory.filter(
+                    (item) => item !== 'Shock Patch'
+                )
+                const craftedItem = 'Reinforced Shock Coil'
+                return {
+                    ...prev,
+                    inventory: [...inventoryWithoutPatch, craftedItem],
+                }
+            })
+            addLogEntry(
+                crafted
+                    ? 'You splice the Shock Patch into a Reinforced Shock Coil.'
+                    : 'You need a Shock Patch to craft this.'
+            )
+            return
+        }
+        addLogEntry(`Crafting recipe ${recipe} is not ready yet.`)
+        return
+    }
+
+    if (token.startsWith('use:')) {
+        const target = token.split(':')[1]
+        const definition = target ? useDefinitions[target] : undefined
+        if (!definition) {
+            addLogEntry(`Using ${target ?? 'that'} has no effect for now.`)
+            return
+        }
+
+        let used = false
+        setGameState((prev) => {
+            if (!prev.inventory.includes(definition.inventoryName)) return prev
+            used = true
+            const newFlags = ensureQuestFlag(prev.questFlags, definition.flag)
+            if (newFlags.length === prev.questFlags.length) return prev
+            return { ...prev, questFlags: newFlags }
+        })
+        addLogEntry(
+            used
+                ? definition.successMessage
+                : `You need ${definition.inventoryName} to do that.`
+        )
         return
     }
 
