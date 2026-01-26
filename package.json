@@ -1,0 +1,16 @@
+{
+  "name": "copilot-plays-rpg",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@10.28.1",
+  "workspaces": ["src/*"],
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "dev:frontend": "pnpm --filter @copilot-plays-rpg/frontend dev",
+    "dev:backend": "pnpm --filter @copilot-plays-rpg/backend dev",
+    "dev:copilot": "pnpm --filter @copilot-plays-rpg/copilot dev"
+  }
+}
