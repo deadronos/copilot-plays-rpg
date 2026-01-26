@@ -34,6 +34,8 @@ Make the frontend functional so actions like move work and update the player pos
 
 - Add tests under `tests/frontend/unit` to verify movement and talk behaviors.
 
+**Design:** `memory/designs/DES001-basic-frontend-actions.md`
+
 ## Progress Log
 
 ### 2026-01-26
